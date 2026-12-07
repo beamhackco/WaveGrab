@@ -1,0 +1,27 @@
+# Build output
+/target/
+
+# Machine-specific Cargo settings. The local one moves target/ outside OneDrive
+# with an absolute path, which wouldn't work on another computer.
+/.cargo/config.toml
+
+# Editor and OS files
+/.vscode/
+/.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Python cache from scripts/make_icon.py
+__pycache__/
+
+# What WaveGrab writes next to the exe when it runs from this folder
+/settings.json
+/library.json
+/tools/
+/Slices/
+
+# Audio from test downloads
+*.wav
+*.mp3
