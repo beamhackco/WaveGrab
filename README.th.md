@@ -1,11 +1,25 @@
+<div align="center">
+
+<img src="assets/icon-256.png" width="128" height="128" alt="ไอคอน WaveGrab">
+
 # WaveGrab
 
-[English](README.md) | **ภาษาไทย**
+[![100% Rust](https://img.shields.io/badge/100%25-Rust-1EB555?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Windows 10 · 11](https://img.shields.io/badge/Windows_10_·_11-native-1EB555)](https://github.com/beamhackco/WaveGrab/releases/latest)
+[![Release](https://img.shields.io/github/v/release/beamhackco/WaveGrab?label=release&color=1EB555)](https://github.com/beamhackco/WaveGrab/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1EB555)](LICENSE)
 
-วางลิงก์ YouTube หรือ Spotify แล้วได้ไฟล์ WAV หรือ MP3 กลับมา เพลงที่โหลดเสร็จจะแสดงเวฟฟอร์ม
-และลากเวฟฟอร์มเข้า DAW (หรือ Explorer) ได้ทันที
+**วางลิงก์ YouTube หรือ Spotify ได้ไฟล์ WAV หรือ MP3 แล้วลากเวฟฟอร์มเข้า DAW ได้ทันที**<br>
+หรือพิมพ์ชื่อเพลงแล้วเลือกศิลปินที่ถูกต้องจากรายการที่มีภาพปก WaveGrab ใช้สตรีมเสียงที่ดีที่สุดที่ YouTube มี
+แปลงด้วย FFmpeg เพียงครั้งเดียว แล้วให้ฟังตัวอย่างและตัดช่วงได้ในหน้าต่างเดียว
 
-เขียนด้วย Rust (egui) ใช้งานบน Windows
+*"Burdened with glorious waveforms."*
+
+[![ดาวน์โหลดสำหรับ Windows](https://img.shields.io/badge/Download_for_Windows-1EB555?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMSAzaDJ2MTAuMmwzLjYtMy42IDEuNCAxLjQtNiA2LTYtNiAxLjQtMS40IDMuNiAzLjZWM3pNNCAxOWgxNnYySDR6Ii8%2BPC9zdmc%2B)](https://github.com/beamhackco/WaveGrab/releases/latest/download/WaveGrab.exe)
+
+**[ดาวน์โหลด WaveGrab](https://github.com/beamhackco/WaveGrab/releases/latest)** · [วิธีใช้](#วิธีใช้) · [English](README.md)
+
+</div>
 
 ![WaveGrab ที่มีเพลงดาวน์โหลดแล้วสามเพลง เพลงหนึ่งหยุดเล่นไว้กลางเพลง อีกเพลงเลือกช่วงไว้](docs/main-th.png)
 

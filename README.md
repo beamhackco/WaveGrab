@@ -1,11 +1,25 @@
+<div align="center">
+
+<img src="assets/icon-256.png" width="128" height="128" alt="WaveGrab icon">
+
 # WaveGrab
 
-**English** | [ภาษาไทย](README.th.md)
+[![100% Rust](https://img.shields.io/badge/100%25-Rust-1EB555?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Windows 10 · 11](https://img.shields.io/badge/Windows_10_·_11-native-1EB555)](https://github.com/beamhackco/WaveGrab/releases/latest)
+[![Release](https://img.shields.io/github/v/release/beamhackco/WaveGrab?label=release&color=1EB555)](https://github.com/beamhackco/WaveGrab/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1EB555)](LICENSE)
 
-Paste a YouTube or Spotify link and get a WAV or MP3. Each finished track shows its
-waveform, and you can drag the waveform straight into your DAW (or Explorer).
+**Paste a YouTube or Spotify link, get a WAV or MP3, and drag its waveform straight into your DAW.**<br>
+Or type a song name and pick the right artist from a list with covers. WaveGrab takes the best
+stream YouTube has, converts it once with FFmpeg and lets you preview and slice it in the window.
 
-Written in Rust (egui). Runs on Windows.
+*"Burdened with glorious waveforms."*
+
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-1EB555?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMSAzaDJ2MTAuMmwzLjYtMy42IDEuNCAxLjQtNiA2LTYtNiAxLjQtMS40IDMuNiAzLjZWM3pNNCAxOWgxNnYySDR6Ii8%2BPC9zdmc%2B)](https://github.com/beamhackco/WaveGrab/releases/latest/download/WaveGrab.exe)
+
+**[Download WaveGrab](https://github.com/beamhackco/WaveGrab/releases/latest)** · [How to use it](#using-it) · [ภาษาไทย](README.th.md)
+
+</div>
 
 ![WaveGrab with three downloaded tracks: one paused partway through, one with a slice selected](docs/main.png)
 
