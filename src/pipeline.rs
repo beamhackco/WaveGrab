@@ -11,6 +11,7 @@ use crate::resolve::{Item, ItemSource};
 use crate::settings::{CookieBrowser, Format, OutputOptions, WavDepth};
 use crate::tools::{Mp3Encoder, Tools};
 use crate::util::{self, hidden_command};
+use crate::music::{self, Music};
 use crate::waveform::{self, Peaks};
 use crate::ytmusic;
 use serde_json::Value;
@@ -61,6 +62,8 @@ pub enum JobEvent {
         duration: Option<f64>,
     },
     Done { path: PathBuf, peaks: Result<Arc<Peaks>, String> },
+    /// Tempo and key, shortly after Done.
+    Music(Music),
     Failed(String),
 }
 
@@ -284,10 +287,16 @@ fn run_inner(spec: &JobSpec, tools: &Tools, cancel: &Arc<AtomicBool>, emit: &dyn
         tf(format!("can't save {f}: {e}"), format!("บันทึก {f} ไม่ได้: {e}"))
     })?;
 
-    // 5. Waveform.
+    // 5. Waveform, then tempo and key; the track is usable while those are worked out.
     emit(JobEvent::Stage(Stage::Analyzing, None));
-    let peaks = waveform::analyze(&final_path).map(Arc::new);
-    emit(JobEvent::Done { path: final_path, peaks });
+    match waveform::analyze(&final_path) {
+        Ok((peaks, mono)) => {
+            let rate = peaks.sample_rate;
+            emit(JobEvent::Done { path: final_path, peaks: Ok(Arc::new(peaks)) });
+            emit(JobEvent::Music(music::detect(&mono, rate)));
+        }
+        Err(e) => emit(JobEvent::Done { path: final_path, peaks: Err(e) }),
+    }
     Ok(())
 }
 

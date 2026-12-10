@@ -47,7 +47,12 @@ impl Peaks {
     }
 }
 
-pub fn analyze(path: &Path) -> Result<Peaks, String> {
+/// How much of a track is kept for tempo and key detection: plenty for any song, without
+/// filling memory on hour-long mixes.
+const MONO_SECS: usize = 600;
+
+/// The waveform, plus the start of the track as mono samples.
+pub fn analyze(path: &Path) -> Result<(Peaks, Vec<f32>), String> {
     use rodio::Source;
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let decoder = rodio::Decoder::try_from(file).map_err(|e| {
@@ -62,6 +67,7 @@ pub fn analyze(path: &Path) -> Result<Peaks, String> {
     let mut max = Vec::new();
     let mut rms = Vec::new();
     let mut peak = 0.0f32;
+    let mut mono = Vec::new();
 
     let (mut bmin, mut bmax, mut bsq, mut bframes) = (f32::MAX, f32::MIN, 0.0f64, 0usize);
     let mut acc = 0.0f32;
@@ -79,6 +85,9 @@ pub fn analyze(path: &Path) -> Result<Peaks, String> {
         acc = 0.0;
         ch = 0;
         frames += 1;
+        if mono.len() < MONO_SECS * sample_rate as usize {
+            mono.push(v);
+        }
         bmin = bmin.min(v);
         bmax = bmax.max(v);
         bsq += (v as f64) * (v as f64);
@@ -98,7 +107,7 @@ pub fn analyze(path: &Path) -> Result<Peaks, String> {
     if frames == 0 {
         return Err(format!("{} has no audio", path.display()));
     }
-    Ok(Peaks {
+    let peaks = Peaks {
         min,
         max,
         rms,
@@ -106,5 +115,6 @@ pub fn analyze(path: &Path) -> Result<Peaks, String> {
         sample_rate,
         channels: channels as u16,
         peak,
-    })
+    };
+    Ok((peaks, mono))
 }

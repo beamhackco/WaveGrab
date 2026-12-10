@@ -3,6 +3,7 @@
 use crate::dragout::{self, DragResult};
 use crate::i18n::{self, Lang, t, tf};
 use crate::library::{self, Entry};
+use crate::music::{self, Music};
 use crate::pipeline::{self, JobEvent, JobSpec, Stage};
 use crate::player::AudioPlayer;
 use crate::resolve::{self, Item, ItemSource};
@@ -140,6 +141,7 @@ enum Msg {
     ResolveFailed { batch: u64, input: String, error: String },
     Job(u64, JobEvent),
     Peaks(u64, Result<Arc<Peaks>, String>),
+    Music(u64, Music),
     ToolsDetected(Tools),
     ToolsProgress(String, Option<f32>),
     ToolsFinished(Result<String, String>),
@@ -162,6 +164,7 @@ struct Job {
     path: Option<PathBuf>,
     peaks: Option<Arc<Peaks>>,
     peaks_error: Option<String>,
+    music: Option<Music>,
     error: Option<String>,
     cancel: Arc<AtomicBool>,
     selection: Option<(f64, f64)>,
@@ -189,6 +192,7 @@ impl Job {
             path: None,
             peaks: None,
             peaks_error: None,
+            music: None,
             error: None,
             cancel: Arc::new(AtomicBool::new(false)),
             selection: None,
@@ -224,6 +228,7 @@ impl Job {
             path: Some(e.path.clone()),
             peaks: None,
             peaks_error: None,
+            music: e.music.clone(),
             error: None,
             cancel: Arc::new(AtomicBool::new(false)),
             selection: None,
@@ -289,6 +294,8 @@ enum Action {
     Remove(u64),
     Cancel(u64),
     Retry(u64),
+    /// Multiply the tempo, for when it was found at half or double speed, or off by a third.
+    ScaleBpm(u64, f32),
     ShowInFolder(PathBuf),
     CopyPath(PathBuf),
     Open(String),
@@ -379,15 +386,23 @@ impl WaveGrabApp {
         let mut to_analyze = Vec::new();
         for e in app.library.clone() {
             let id = app.alloc_id();
-            to_analyze.push((id, e.path.clone()));
+            to_analyze.push((id, e.path.clone(), e.music.is_none()));
             app.jobs.push(Job::from_library(id, &e));
         }
         let (tx2, ctx2) = (app.tx.clone(), app.ctx.clone());
         thread::spawn(move || {
-            for (id, path) in to_analyze {
-                let r = waveform::analyze(&path).map(Arc::new);
-                let _ = tx2.send(Msg::Peaks(id, r));
+            for (id, path, _) in &to_analyze {
+                let r = waveform::analyze(path).map(|(p, _)| Arc::new(p));
+                let _ = tx2.send(Msg::Peaks(*id, r));
                 ctx2.request_repaint();
+            }
+            // Tempo and key for tracks from before WaveGrab found them. Slower, so this
+            // waits until every waveform is drawn.
+            for (id, path, _) in to_analyze.iter().filter(|(_, _, missing)| *missing) {
+                if let Ok((p, mono)) = waveform::analyze(path) {
+                    let _ = tx2.send(Msg::Music(*id, music::detect(&mono, p.sample_rate)));
+                    ctx2.request_repaint();
+                }
             }
         });
         app.detect_tools();
@@ -503,12 +518,25 @@ impl WaveGrabApp {
                         }
                     }
                 }
+                Msg::Music(id, m) => self.set_music(id, m),
                 Msg::Job(id, ev) => self.on_job_event(id, ev),
             }
         }
     }
 
+    fn set_music(&mut self, id: u64, m: Music) {
+        let Some(j) = self.jobs.iter_mut().find(|j| j.id == id) else { return };
+        j.music = Some(m.clone());
+        if let Some(e) = self.library.iter_mut().find(|e| Some(&e.path) == j.path.as_ref()) {
+            e.music = Some(m);
+            library::save(&self.library);
+        }
+    }
+
     fn on_job_event(&mut self, id: u64, ev: JobEvent) {
+        if let JobEvent::Music(m) = ev {
+            return self.set_music(id, m);
+        }
         let Some(j) = self.jobs.iter_mut().find(|j| j.id == id) else { return };
         match ev {
             JobEvent::Stage(s, p) => {
@@ -553,11 +581,13 @@ impl WaveGrabApp {
                     source_desc: j.source_desc.clone(),
                     matched: j.matched.clone(),
                     added: util::now_unix(),
+                    music: None,
                 };
                 self.library.retain(|e| e.path != entry.path);
                 self.library.insert(0, entry);
                 library::save(&self.library);
             }
+            JobEvent::Music(_) => unreachable!("handled above"),
             JobEvent::Failed(e) => {
                 j.stage = Stage::Failed;
                 j.error = Some(e);
@@ -845,6 +875,12 @@ impl WaveGrabApp {
                             j.error = None;
                             j.progress = None;
                         }
+                }
+                Action::ScaleBpm(id, by) => {
+                    let music = self.jobs.iter().find(|j| j.id == id).and_then(|j| j.music.clone());
+                    if let Some(m) = music {
+                        self.set_music(id, Music { bpm: m.bpm.map(|b| b * by), ..m });
+                    }
                 }
                 Action::ShowInFolder(p) => util::show_in_folder(&p),
                 Action::CopyPath(p) => {
@@ -1642,14 +1678,33 @@ fn fetch_thumb(url: &str) -> Option<egui::ColorImage> {
     Some(egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()))
 }
 
-fn chip(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32) {
+fn chip(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32) -> egui::Response {
     egui::Frame::new()
         .fill(bg)
         .corner_radius(5)
         .inner_margin(Margin::symmetric(6, 1))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).small().color(fg));
-        });
+            ui.add(egui::Label::new(RichText::new(text).small().color(fg)).selectable(false));
+        })
+        .response
+}
+
+/// Tempo and key, next to a finished track's format.
+fn music_chips(ui: &mut egui::Ui, m: &Music) {
+    if let Some(bpm) = m.bpm_text() {
+        chip(ui, &bpm, TEXT, CARD_LINE).on_hover_text(t(
+            "Estimated tempo. If it sounds wrong, right-click the waveform\nto pick half, double or another likely tempo.",
+            "เทมโปโดยประมาณ ถ้าไม่ตรง คลิกขวาที่เวฟฟอร์ม\nเพื่อเลือกครึ่งหนึ่ง สองเท่า หรือค่าอื่นที่เป็นไปได้",
+        ));
+    }
+    if let Some(key) = m.key_text() {
+        let camelot = m.camelot.as_deref().unwrap_or("–");
+        let sure = m.key_confidence * 100.0;
+        chip(ui, &key, if m.key_is_sure() { TEXT } else { MUTED }, CARD_LINE).on_hover_text(tf(
+            format!("Estimated key · Camelot {camelot} · about {sure:.0}% sure"),
+            format!("คีย์โดยประมาณ · Camelot {camelot} · มั่นใจราว {sure:.0}%"),
+        ));
+    }
 }
 
 fn icon_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
@@ -1738,11 +1793,18 @@ fn card(
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             if !job.artist.is_empty() {
-                                ui.label(RichText::new(&job.artist).color(MUTED));
+                                // A long list of artists shouldn't push the chips off the card.
+                                ui.scope(|ui| {
+                                    ui.set_max_width((ui.available_width() - 330.0).max(80.0));
+                                    ui.add(egui::Label::new(RichText::new(&job.artist).color(MUTED)).truncate());
+                                });
                             }
                             chip(ui, &job.format_desc, ACCENT, ACCENT.gamma_multiply(0.14));
                             if job.item.is_spotify() {
                                 chip(ui, "Spotify", SPOTIFY, SPOTIFY.gamma_multiply(0.14));
+                            }
+                            if let Some(m) = &job.music {
+                                music_chips(ui, m);
                             }
                         });
                     });
@@ -1951,6 +2013,19 @@ fn waveform_widget(ui: &mut egui::Ui, job: &mut Job, playing_pos: Option<f64>, a
                 ui.close();
             }
         }
+        if let Some(bpm) = job.music.as_ref().and_then(|m| m.bpm) {
+            // The ratios tempo detection usually misses by.
+            for by in [0.5, 0.75, 4.0 / 3.0, 2.0] {
+                let to = (bpm * by).round();
+                if !(50.0..=220.0).contains(&to) {
+                    continue;
+                }
+                if ui.button(tf(format!("Set tempo to {to} BPM"), format!("เปลี่ยนเทมโปเป็น {to} BPM"))).clicked() {
+                    actions.push(Action::ScaleBpm(job.id, by));
+                    ui.close();
+                }
+            }
+        }
         if job.selection.is_some() && ui.button(t("Clear selection", "ล้างช่วงที่เลือก")).clicked() {
             job.selection = None;
             ui.close();
@@ -1999,4 +2074,84 @@ fn short_path(p: &Path, max: usize) -> String {
     }
     let tail: String = s.chars().rev().take(max - 1).collect::<Vec<_>>().into_iter().rev().collect();
     format!("…{tail}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One frame of a card, without a window: the texts drawn, with where they are.
+    fn frame(ctx: &egui::Context, job: &mut Job, events: Vec<egui::Event>, actions: &mut Vec<Action>) -> Vec<(String, Rect)> {
+        fn texts(s: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+            match s {
+                egui::Shape::Text(t) => out.push((t.galley.job.text.clone(), t.visual_bounding_rect())),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
+                _ => {}
+            }
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 800.0))),
+            events,
+            ..Default::default()
+        };
+        let drawn = ctx.run_ui(input, |ui| card(ui, job, None, false, true, actions));
+        let mut out = Vec::new();
+        drawn.shapes.iter().for_each(|s| texts(&s.shape, &mut out));
+        out
+    }
+
+    fn click(at: Pos2, button: egui::PointerButton) -> Vec<Vec<egui::Event>> {
+        let press = |pressed| egui::Event::PointerButton { pos: at, button, pressed, modifiers: Default::default() };
+        vec![vec![egui::Event::PointerMoved(at)], vec![press(true)], vec![press(false)], vec![], vec![]]
+    }
+
+    #[test]
+    fn tempo_and_key_on_the_card() {
+        let ctx = egui::Context::default();
+        setup_style(&ctx);
+        let entry = Entry {
+            title: "Song".into(),
+            artist: "A very long list of artists, ".repeat(20),
+            path: "song.mp3".into(),
+            origin: String::new(),
+            format_desc: "MP3 320 kbps".into(),
+            source_desc: None,
+            matched: None,
+            added: 0,
+            music: Some(Music { bpm: Some(128.0), key: Some("F#m".into()), camelot: Some("11A".into()), key_confidence: 0.2 }),
+        };
+        let mut job = Job::from_library(1, &entry);
+        job.peaks = Some(Arc::new(Peaks {
+            min: vec![-0.5; 2000],
+            max: vec![0.5; 2000],
+            rms: vec![0.2; 2000],
+            duration: 10.0,
+            sample_rate: 44_100,
+            channels: 2,
+            peak: 0.5,
+        }));
+        let mut actions = Vec::new();
+
+        frame(&ctx, &mut job, vec![], &mut actions);
+        let drawn = frame(&ctx, &mut job, vec![], &mut actions);
+        let find = |all: &[(String, Rect)], what: &str| all.iter().find(|(s, _)| s == what).map(|(_, r)| *r);
+        assert!(find(&drawn, "128 BPM").is_some(), "{drawn:?}");
+        // Unsure, and still on the card despite all those artists.
+        assert!(find(&drawn, "F#m?").unwrap().right() < 900.0);
+
+        // Right-click the waveform and pick another tempo.
+        let mut menu = Vec::new();
+        for ev in click(pos2(500.0, 110.0), egui::PointerButton::Secondary) {
+            menu = frame(&ctx, &mut job, ev, &mut actions);
+        }
+        for tempo in ["64", "96", "171"] {
+            assert!(find(&menu, &format!("Set tempo to {tempo} BPM")).is_some(), "{menu:?}");
+        }
+        assert!(find(&menu, "Set tempo to 256 BPM").is_none());
+        let at = find(&menu, "Set tempo to 96 BPM").unwrap().center();
+        for ev in click(at, egui::PointerButton::Primary) {
+            frame(&ctx, &mut job, ev, &mut actions);
+        }
+        assert!(matches!(actions[..], [Action::ScaleBpm(1, by)] if by == 0.75));
+    }
 }

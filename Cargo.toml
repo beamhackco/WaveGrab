@@ -21,6 +21,7 @@ dirs = "7"
 open = "5"
 arboard = { version = "3.7", default-features = false }
 raw-window-handle = "0.6"
+stratum-dsp = "2.2"
 
 [build-dependencies]
 embed-resource = "3"

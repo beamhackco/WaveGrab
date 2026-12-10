@@ -1,5 +1,6 @@
 //! Remembers finished downloads so they're still there (with waveforms) next time.
 
+use crate::music::Music;
 use crate::util;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -15,6 +16,9 @@ pub struct Entry {
     pub source_desc: Option<String>,
     pub matched: Option<String>,
     pub added: u64,
+    /// None until the track has been analyzed (and in lists saved by older versions).
+    #[serde(default)]
+    pub music: Option<Music>,
 }
 
 const MAX_ENTRIES: usize = 300;

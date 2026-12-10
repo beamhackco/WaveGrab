@@ -4,6 +4,7 @@ mod app;
 mod dragout;
 mod i18n;
 mod library;
+mod music;
 mod pipeline;
 mod player;
 mod resolve;
@@ -144,7 +145,7 @@ fn cli(cmd: &str, rest: &[String]) -> i32 {
             0
         }
         "--peaks" => match waveform::analyze(std::path::Path::new(&arg)) {
-            Ok(p) => {
+            Ok((p, mono)) => {
                 println!(
                     "duration {:.3}s  rate {}  channels {}  blocks {}  peak {:.3}",
                     p.duration,
@@ -152,6 +153,16 @@ fn cli(cmd: &str, rest: &[String]) -> i32 {
                     p.channels,
                     p.len(),
                     p.peak
+                );
+                let start = std::time::Instant::now();
+                let m = music::detect(&mono, p.sample_rate);
+                println!(
+                    "{}  key {} {}  ({:.0}% sure)  took {:.2}s",
+                    m.bpm_text().unwrap_or("no tempo".into()),
+                    m.key.as_deref().unwrap_or("none"),
+                    m.camelot.as_deref().unwrap_or(""),
+                    m.key_confidence * 100.0,
+                    start.elapsed().as_secs_f32()
                 );
                 0
             }

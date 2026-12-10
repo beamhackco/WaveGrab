@@ -48,6 +48,9 @@ stream YouTube has, converts it once with FFmpeg and lets you preview and slice 
      affects listening, never the files.
    - **✂ Slice** (or Shift-drag) selects part of the track. Drag inside the selection to
      drop just that part. Slices are saved as WAV under `Slices\` in the download folder.
+   - Read its **tempo and key** beside the format, such as `142 BPM` and `F#m`. Both are
+     estimates: hover over the key to see how sure WaveGrab is (a `?` means not very), and
+     right-click the waveform to pick half, double or another likely tempo.
    - Right-click for *Show in folder*, *Copy file path* and *Open source page*.
 
 **Language:** the **EN | ไทย** switch in the top bar changes the whole app between
@@ -123,7 +126,7 @@ WaveGrab.exe --search [videos] <name>    the song list typing a name shows
 WaveGrab.exe --match <spotify link>      which YouTube Music upload each track matches
 WaveGrab.exe --grab <link>               full download with the saved settings
 WaveGrab.exe --convert <file> <dir> wav f32 orig [cover]
-WaveGrab.exe --peaks <file>
+WaveGrab.exe --peaks <file>               waveform, tempo and key of a file
 WaveGrab.exe --slice <file> <start> <end>
 ```
 
@@ -141,8 +144,9 @@ check drag-out without a DAW.
 |---|---|
 | `src/resolve.rs` | Link → list of tracks (Spotify embed data, yt-dlp playlist expansion) |
 | `src/ytmusic.rs` | YouTube Music search (the song list, and matching for Spotify) |
-| `src/pipeline.rs` | yt-dlp download → FFmpeg conversion → tags/cover → waveform |
+| `src/pipeline.rs` | yt-dlp download → FFmpeg conversion → tags/cover → waveform, tempo and key |
 | `src/waveform.rs` | Decodes the result into min/max/RMS per 5 ms for drawing |
+| `src/music.rs` | Tempo and key ([stratum-dsp](https://github.com/HLLMR-VENTURES/stratum-dsp)) |
 | `src/dragout.rs` | Drag to other apps through the Windows shell (`SHDoDragDrop`), like Explorer |
 | `src/player.rs` | Preview playback (rodio) |
 | `src/tools.rs` | Finds, installs and updates yt-dlp / FFmpeg / Deno |
